@@ -1,17 +1,31 @@
+
 import express from "express";
 
-const user_router = express.Router()
+import { authenticate } from "../middleware/authenticate.js";
+import { authorize } from "../middleware/authorize.js";
 
-user_router.get("/", (req, res) =>{
-    res.json({
-        message: "all users displayed"
+const userRouter = express.Router();
+
+// Any authenticated user can access this
+userRouter.get("/profile", authenticate, (req, res) => {
+    res.status(200).json({
+        success: true,
+        message: "Authenticated user profile",
+        user: req.user
     });
 });
 
-user_router.get("/:id",(req, res) => {
-    res.json({
-        user_id : req.params.id
-    });
-});
+// Only administrators can access this
+userRouter.get(
+    "/admin",
+    authenticate,
+    authorize("ADMIN"),
+    (req, res) => {
+        res.status(200).json({
+            success: true,
+            message: "Welcome administrator"
+        });
+    }
+);
 
-export default user_router;
+export default userRouter;

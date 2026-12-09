@@ -3,6 +3,7 @@ import userRoutes from "./routes/user.routes.js"
 import authRoutes from "./routes/auth.routes.js"
 import predictionRoutes from "./routes/prediction.routes.js";
 
+
 //creating a new express instense
 const app = express();
 
