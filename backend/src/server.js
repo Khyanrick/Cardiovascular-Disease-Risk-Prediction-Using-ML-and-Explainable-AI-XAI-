@@ -1,6 +1,14 @@
-import app from "./app.js" //default export
-import { config }  from  "./config/env.js" //named export need { }
 
-const server = app.listen(config.app.port, () => {
-    console.log(`server connected successfully on port ${config.app.port}`);
+import app from "./app.js";
+import env from "./config/env.js";
+
+// Start the Express server
+const server = app.listen(env.PORT, () => {
+    console.log(`Server connected successfully on port ${env.PORT}`);
+});
+
+// Handle unexpected server errors
+server.on("error", (error) => {
+    console.error("Server startup error:", error);
+    process.exit(1);
 });

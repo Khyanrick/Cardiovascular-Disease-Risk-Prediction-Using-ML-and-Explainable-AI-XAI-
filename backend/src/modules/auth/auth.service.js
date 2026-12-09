@@ -1,77 +1,101 @@
+
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import prisma  from "../../database/prisma.js";
+
+import prisma from "../../database/prisma.js";
 import env from "../../config/env.js";
 
+const SALT_ROUNDS = 12;
 
-// Register user service
-export const registerUser = async (Userdata) => {
-    //export the details from user data
-    const {email, password, name} = Userdata;
+// Register user
+export const registerUser = async (userData) => {
+    const { email, password, name } = userData;
 
-    //check if user already exist
+    // Normalize email
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check whether email already exists
     const existingUser = await prisma.user.findUnique({
-        where : { email }
+        where: { email: normalizedEmail }
     });
 
-    if (existingUser){
-        //error throw code
-        const error = new Error("email already registered");
+    if (existingUser) {
+        const error = new Error("Email already registered");
         error.statusCode = 409;
         throw error;
     }
 
-    //if new user hash the password and store it
-    const hashPassword = await bcrypt.hash(password, 24);
+    // Hash password
+    const passwordHash = await bcrypt.hash(
+        password,
+        SALT_ROUNDS
+    );
 
-    //create new user 
-    const user = await prisma.user.create({
-        data : {
-            name,
-            email,
-            password : hashedPassword
-        },
-        select : {
-            id : true, 
-            name : true,
-            email : true,
-            role : true,
-            createdAt: true
+    try {
+        // Create user in database
+        const user = await prisma.user.create({
+            data: {
+                name: name.trim(),
+                email: normalizedEmail,
+                passwordHash
+            },
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                role: true,
+                createdAt: true
+            }
+        });
+
+        return user;
+
+    } catch (error) {
+
+        // Handle concurrent duplicate registrations
+        if (error.code === "P2002") {
+            const conflict = new Error("Email already registered");
+            conflict.statusCode = 409;
+            throw conflict;
         }
-    });
-    return user;
+
+        throw error;
+    }
 };
 
-// Login User function
 
-export const loginUser = async (Userdata) => {
-    const { email, password } = Userdata;
+// Login user
+export const loginUser = async (userData) => {
+    const { email, password } = userData;
 
-    //find user by email
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Find user by email
     const user = await prisma.user.findUnique({
-        where : { email }
+        where: { email: normalizedEmail }
     });
 
-    if (!user){
+    // Generic error prevents revealing whether an account exists
+    if (!user) {
         const error = new Error("Invalid email or password");
         error.statusCode = 401;
         throw error;
     }
 
-    // Compare submitted password with stored pawword hash
+    // Compare submitted password with stored hash
     const passwordMatch = await bcrypt.compare(
         password,
-        user.password
+        user.passwordHash
     );
 
     if (!passwordMatch) {
-        const error = new Error("invalid email or password");
+        const error = new Error("Invalid email or password");
         error.statusCode = 401;
         throw error;
     }
 
-    //if not then generate JWT
-    const token = jwt.sign( 
+    // Generate JWT
+    const token = jwt.sign(
         {
             userId: user.id,
             role: user.role
@@ -79,9 +103,11 @@ export const loginUser = async (Userdata) => {
         env.JWT_SECRET,
         {
             expiresIn: "1d"
-        });
-        return {
-             user: {
+        }
+    );
+
+    return {
+        user: {
             id: user.id,
             name: user.name,
             email: user.email,

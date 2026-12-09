@@ -1,0 +1,232 @@
+==================================================
+CARDIOVASCULAR XAI - BACKEND API TEST REPORT
+==================================================
+Date: Thursday 10 December 2026 04:04:13 AM IST
+Base URL: http://localhost:3000
+Test Email: api_test_1796855653-81139@example.com
+
+--------------------------------------------------
+TEST: Health endpoint
+REQUEST: GET /api/health
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"Backend is running","requestTime":"2026-12-09T22:34:13.062Z"}
+
+--------------------------------------------------
+TEST: Status endpoint
+REQUEST: GET /status
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"status":"running"}
+
+--------------------------------------------------
+TEST: Unknown API route
+REQUEST: GET /api/does-not-exist
+EXPECTED STATUS: 404
+ACTUAL STATUS: 404
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Route not found: GET /api/does-not-exist","stack":"Error: Route not found: GET /api/does-not-exist\n    at file:///home/khyan/Study_material/Disease_Detection/backend/src/app.js:59:19\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at trimPrefix (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:342:13)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:297:9\n    at processParams (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:582:12)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:291:5)\n    at file:///home/khyan/Study_material/Disease_Detection/backend/src/app.js:31:5\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at trimPrefix (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:342:13)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:297:9"}
+
+--------------------------------------------------
+TEST: Unknown user route
+REQUEST: GET /api/users/unknown
+EXPECTED STATUS: 404
+ACTUAL STATUS: 404
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Route not found: GET /api/users/unknown","stack":"Error: Route not found: GET /api/users/unknown\n    at file:///home/khyan/Study_material/Disease_Detection/backend/src/app.js:59:19\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at trimPrefix (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:342:13)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:297:9\n    at processParams (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:582:12)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:291:5)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:688:15\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:276:14)\n    at Function.handle (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:186:3)\n    at router (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:60:12)"}
+
+--------------------------------------------------
+TEST: Registration with missing fields
+REQUEST: POST /api/auth/register
+EXPECTED STATUS: 400
+ACTUAL STATUS: 500
+RESULT: FAIL
+RESPONSE:
+{"success":false,"message":"Internal server error","stack":"TypeError: Cannot read properties of undefined (reading 'trim')\n    at registerUser (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.service.js:15:35)\n    at registerController (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.controller.js:23:30)\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/route.js:157:13)\n    at Route.dispatch (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/route.js:117:3)\n    at handle (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:435:11)\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:295:15\n    at processParams (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:582:12)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:291:5)"}
+
+--------------------------------------------------
+TEST: Registration with invalid email
+REQUEST: POST /api/auth/register
+EXPECTED STATUS: 400
+ACTUAL STATUS: 201
+RESULT: FAIL
+RESPONSE:
+{"success":true,"message":"registration successfull","data":{"id":2,"name":"Invalid User","email":"invalid-email","role":"USER","createdAt":"2026-12-09T22:34:13.394Z"}}
+
+--------------------------------------------------
+TEST: Login with missing fields
+REQUEST: POST /api/auth/login
+EXPECTED STATUS: 400
+ACTUAL STATUS: 500
+RESULT: FAIL
+RESPONSE:
+{"success":false,"message":"Internal server error","stack":"TypeError: Cannot read properties of undefined (reading 'trim')\n    at loginUser (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.service.js:71:35)\n    at loginController (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.controller.js:9:26)\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/route.js:157:13)\n    at Route.dispatch (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/route.js:117:3)\n    at handle (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:435:11)\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:295:15\n    at processParams (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:582:12)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/index.js:291:5)"}
+
+--------------------------------------------------
+TEST: Login with nonexistent account
+REQUEST: POST /api/auth/login
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Invalid email or password","stack":"Error: Invalid email or password\n    at loginUser (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.service.js:80:23)\n    at async loginController (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.controller.js:9:20)"}
+
+--------------------------------------------------
+TEST: Malformed JSON request
+REQUEST: POST /api/auth/register
+EXPECTED STATUS: 400
+ACTUAL STATUS: 400
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Unexpected end of JSON input","stack":"SyntaxError: Unexpected end of JSON input\n    at JSON.parse (<anonymous>)\n    at parse (/home/khyan/Study_material/Disease_Detection/backend/node_modules/body-parser/lib/types/json.js:93:21)\n    at /home/khyan/Study_material/Disease_Detection/backend/node_modules/body-parser/lib/read.js:194:18\n    at AsyncResource.runInAsyncScope (node:async_hooks:214:14)\n    at invokeCallback (/home/khyan/Study_material/Disease_Detection/backend/node_modules/raw-body/index.js:238:16)\n    at done (/home/khyan/Study_material/Disease_Detection/backend/node_modules/raw-body/index.js:227:7)\n    at IncomingMessage.onEnd (/home/khyan/Study_material/Disease_Detection/backend/node_modules/raw-body/index.js:287:7)\n    at IncomingMessage.emit (node:events:519:28)\n    at endReadableNT (node:internal/streams/readable:1698:12)\n    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)"}
+
+--------------------------------------------------
+TEST: Valid user registration
+REQUEST: POST /api/auth/register
+EXPECTED STATUS: 201
+ACTUAL STATUS: 201
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"registration successfull","data":{"id":3,"name":"API Test User","email":"api_test_1796855653-81139@example.com","role":"USER","createdAt":"2026-12-09T22:34:13.648Z"}}
+
+--------------------------------------------------
+TEST: Duplicate email registration
+REQUEST: POST /api/auth/register
+EXPECTED STATUS: 409
+ACTUAL STATUS: 409
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Email already registered","stack":"Error: Email already registered\n    at registerUser (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.service.js:23:23)\n    at async registerController (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.controller.js:23:24)"}
+
+--------------------------------------------------
+TEST: Login with incorrect password
+REQUEST: POST /api/auth/login
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Invalid email or password","stack":"Error: Invalid email or password\n    at loginUser (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.service.js:92:23)\n    at async loginController (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/auth/auth.controller.js:9:20)"}
+
+--------------------------------------------------
+TEST: Login with valid credentials
+REQUEST: POST /api/auth/login
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"login successfull","data":{"user":{"id":3,"name":"API Test User","email":"api_test_1796855653-81139@example.com","role":"USER"},"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjMsInJvbGUiOiJVU0VSIiwiaWF0IjoxNzk2ODU1NjU0LCJleHAiOjE3OTY5NDIwNTR9.RY2JfczNMf7xiAmIY0mfVbivSDzzz1LbI7PDYXpxv3I"}}
+
+--------------------------------------------------
+TEST: Profile without token
+REQUEST: GET /api/users/profile
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Authentication token required"}
+
+--------------------------------------------------
+TEST: Profile with invalid token
+REQUEST: GET /api/users/profile
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Invalid or expired authentication token"}
+
+--------------------------------------------------
+TEST: Profile with valid token
+REQUEST: GET /api/users/profile
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"Profile retrieved successfully","data":{"id":3,"name":"API Test User","email":"api_test_1796855653-81139@example.com","role":"USER","createdAt":"2026-12-09T22:34:13.648Z","updatedAt":"2026-12-09T22:34:13.648Z"}}
+
+--------------------------------------------------
+TEST: Admin list with USER token
+REQUEST: GET /api/users/admin/users
+EXPECTED STATUS: 403
+ACTUAL STATUS: 403
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"You do not have permission to access this resource"}
+
+--------------------------------------------------
+TEST: Admin details with USER token
+REQUEST: GET /api/users/admin/users/1
+EXPECTED STATUS: 403
+ACTUAL STATUS: 403
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"You do not have permission to access this resource"}
+
+--------------------------------------------------
+TEST: Profile update without token
+REQUEST: PATCH /api/users/profile
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Authentication token required"}
+
+--------------------------------------------------
+TEST: Profile update with valid token
+REQUEST: PATCH /api/users/profile
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"Profile updated successfully","data":{"id":3,"name":"Updated API Test User","email":"api_test_1796855653-81139@example.com","role":"USER","createdAt":"2026-12-09T22:34:13.648Z","updatedAt":"2026-12-09T22:34:14.219Z"}}
+
+--------------------------------------------------
+TEST: Profile update with empty body
+REQUEST: PATCH /api/users/profile
+EXPECTED STATUS: 400
+ACTUAL STATUS: 400
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"No profile fields provided","stack":"Error: No profile fields provided\n    at Module.updateUserProfile (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/users/user.service.js:55:23)\n    at updateProfile (file:///home/khyan/Study_material/Disease_Detection/backend/src/modules/users/user.controller.js:23:47)\n    at Layer.handleRequest (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/layer.js:152:17)\n    at next (/home/khyan/Study_material/Disease_Detection/backend/node_modules/router/lib/route.js:157:13)\n    at authenticate (file:///home/khyan/Study_material/Disease_Detection/backend/src/middleware/authenticate.js:82:16)"}
+
+--------------------------------------------------
+TEST: Account deletion without token
+REQUEST: DELETE /api/users/account
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"Authentication token required"}
+
+--------------------------------------------------
+TEST: Delete test account
+REQUEST: DELETE /api/users/account
+EXPECTED STATUS: 200
+ACTUAL STATUS: 200
+RESULT: PASS
+RESPONSE:
+{"success":true,"message":"Account deleted successfully","data":{"id":3,"email":"api_test_1796855653-81139@example.com"}}
+
+--------------------------------------------------
+TEST: Access profile after deletion
+REQUEST: GET /api/users/profile
+EXPECTED STATUS: 401
+ACTUAL STATUS: 401
+RESULT: PASS
+RESPONSE:
+{"success":false,"message":"User account no longer exists"}
+
+
+==================================================
+FINAL TEST SUMMARY
+==================================================
+Total tests : 24
+Passed      : 21
+Failed      : 3
+==================================================
+Completed: Thursday 10 December 2026 04:04:14 AM IST

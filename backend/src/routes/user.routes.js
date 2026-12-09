@@ -1,31 +1,36 @@
-
 import express from "express";
 
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 
+import {
+    getProfile,
+    updateProfile,
+    getAllUsers,
+    getUserById,
+    deleteOwnAccount
+} from "../modules/users/user.controller.js";
+
 const userRouter = express.Router();
 
-// Any authenticated user can access this
-userRouter.get("/profile", authenticate, (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "Authenticated user profile",
-        user: req.user
-    });
-});
+// Authenticated user routes
+userRouter.get("/profile", authenticate, getProfile);
+userRouter.patch("/profile", authenticate, updateProfile);
+userRouter.delete("/account", authenticate, deleteOwnAccount);
 
-// Only administrators can access this
+// Admin-only routes
 userRouter.get(
-    "/admin",
+    "/admin/users",
     authenticate,
     authorize("ADMIN"),
-    (req, res) => {
-        res.status(200).json({
-            success: true,
-            message: "Welcome administrator"
-        });
-    }
+    getAllUsers
+);
+
+userRouter.get(
+    "/admin/users/:id",
+    authenticate,
+    authorize("ADMIN"),
+    getUserById
 );
 
 export default userRouter;
