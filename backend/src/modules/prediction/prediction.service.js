@@ -1,25 +1,28 @@
-
 import prisma from "../../database/prisma.js";
 import env from "../../config/env.js";
 
-const callMLService = async (inputData) => {
+// ==========================================
+// ML SERVICE COMMUNICATION
+// ==========================================
+
+const callMLService = async (endpoint, inputData) => {
     let response;
 
     try {
         response = await fetch(
-            `${env.ML_SERVICE_URL}/predict`,
+            `${env.ML_SERVICE_URL}${endpoint}`,
             {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify(inputData),
-                signal: AbortSignal.timeout(15000)
+                signal: AbortSignal.timeout(30000)
             }
         );
     } catch (error) {
         const serviceError = new Error(
-            "ML prediction service is unavailable"
+            `ML service unavailable at ${endpoint}`
         );
 
         serviceError.statusCode = 503;
@@ -28,11 +31,11 @@ const callMLService = async (inputData) => {
 
     if (!response.ok) {
         const serviceError = new Error(
-            "ML service failed to generate prediction"
+            `ML service failed at ${endpoint}`
         );
 
-        // 422 means our backend and ML input contracts disagree.
-        serviceError.statusCode = response.status === 422 ? 502 : 503;
+        serviceError.statusCode =
+            response.status === 422 ? 502 : 503;
 
         throw serviceError;
     }
@@ -43,29 +46,49 @@ const callMLService = async (inputData) => {
         result = await response.json();
     } catch {
         const error = new Error(
-            "Invalid response from ML service"
+            "Invalid JSON response from ML service"
         );
 
         error.statusCode = 502;
         throw error;
     }
 
-    const prediction = result?.data;
+    if (result?.success !== true || !result?.data) {
+        const error = new Error(
+            `Invalid response from ML service at ${endpoint}`
+        );
+
+        error.statusCode = 502;
+        throw error;
+    }
+
+    return result.data;
+};
+
+
+// ==========================================
+// PREDICTION VALIDATION
+// ==========================================
+
+const validatePrediction = (prediction) => {
 
     if (
-        result?.success !== true ||
         typeof prediction?.probability !== "number" ||
         !Number.isFinite(prediction.probability) ||
         prediction.probability < 0 ||
         prediction.probability > 1 ||
+
         !["HIGH", "LOW"].includes(prediction.riskLevel) ||
-        typeof prediction?.threshold !== "number" ||
+
+        typeof prediction.threshold !== "number" ||
         !Number.isFinite(prediction.threshold) ||
         prediction.threshold < 0 ||
         prediction.threshold > 1 ||
-        typeof prediction?.prediction !== "number" ||
+
+        typeof prediction.prediction !== "number" ||
         ![0, 1].includes(prediction.prediction) ||
-        typeof prediction?.modelVersion !== "string"
+
+        typeof prediction.modelVersion !== "string"
     ) {
         const error = new Error(
             "ML service returned an invalid prediction"
@@ -86,18 +109,58 @@ const callMLService = async (inputData) => {
         error.statusCode = 502;
         throw error;
     }
-
-    return prediction;
 };
 
 
+// ==========================================
+// EXPLANATION VALIDATION
+// ==========================================
+
+const validateExplanation = (explanation) => {
+
+    if (
+        !explanation?.shap ||
+        !Array.isArray(explanation.shap.explanations) ||
+
+        !explanation?.lime ||
+        !Array.isArray(explanation.lime.explanations)
+    ) {
+        const error = new Error(
+            "ML service returned invalid explanations"
+        );
+
+        error.statusCode = 502;
+        throw error;
+    }
+};
+
+
+// ==========================================
+// CREATE PREDICTION
+// ==========================================
+
 export const createPrediction = async (userId, inputData) => {
 
-    // 1. Request prediction from Python
-    const mlResult = await callMLService(inputData);
+    // 1. Request prediction and explanation concurrently
 
-    // 2. Persist prediction and inputs atomically
+    const [mlResult, explanationResult] = await Promise.all([
+
+        callMLService("/predict", inputData),
+
+        callMLService("/explain", inputData)
+
+    ]);
+
+    // 2. Validate both responses
+
+    validatePrediction(mlResult);
+
+    validateExplanation(explanationResult);
+
+    // 3. Save prediction, inputs and explanations atomically
+
     const savedPrediction = await prisma.prediction.create({
+
         data: {
             userId,
 
@@ -111,6 +174,19 @@ export const createPrediction = async (userId, inputData) => {
                 create: {
                     inputData
                 }
+            },
+
+            explanations: {
+                create: [
+                    {
+                        method: "SHAP",
+                        explanationData: explanationResult.shap
+                    },
+                    {
+                        method: "LIME",
+                        explanationData: explanationResult.lime
+                    }
+                ]
             }
         },
 
@@ -125,35 +201,55 @@ export const createPrediction = async (userId, inputData) => {
                 select: {
                     inputData: true
                 }
+            },
+
+            explanations: {
+                select: {
+                    id: true,
+                    method: true,
+                    explanationData: true,
+                    createdAt: true
+                }
             }
         }
     });
 
-    
+    // 4. Return stored result
 
-    // 3. Return stored result
     return {
         ...savedPrediction,
+
         riskPercentage: Number(
             (savedPrediction.probability * 100).toFixed(2)
         ),
+
         threshold: mlResult.threshold,
+
         prediction: mlResult.prediction
     };
-
-    
 };
 
 
-export const getPredictionHistory = async (userId, page = 1, limit = 10) => {
+// ==========================================
+// PREDICTION HISTORY
+// ==========================================
+
+export const getPredictionHistory = async (
+    userId,
+    page = 1,
+    limit = 10
+) => {
+
     const skip = (page - 1) * limit;
 
     const [predictions, total] = await Promise.all([
+
         prisma.prediction.findMany({
             where: { userId },
             orderBy: { createdAt: "desc" },
             skip,
             take: limit,
+
             select: {
                 id: true,
                 probability: true,
@@ -166,15 +262,18 @@ export const getPredictionHistory = async (userId, page = 1, limit = 10) => {
         prisma.prediction.count({
             where: { userId }
         })
+
     ]);
 
     return {
         predictions: predictions.map((prediction) => ({
             ...prediction,
+
             riskPercentage: Number(
                 (prediction.probability * 100).toFixed(2)
             )
         })),
+
         pagination: {
             page,
             limit,
@@ -185,16 +284,27 @@ export const getPredictionHistory = async (userId, page = 1, limit = 10) => {
 };
 
 
-export const getPredictionById = async (userId, predictionId) => {
+// ==========================================
+// GET PREDICTION DETAILS
+// ==========================================
+
+export const getPredictionById = async (
+    userId,
+    predictionId
+) => {
+
     const prediction = await prisma.prediction.findFirst({
+
         where: {
             id: predictionId,
             userId
         },
+
         include: {
             input: true,
             explanations: true
         }
+
     });
 
     if (!prediction) {
@@ -205,9 +315,9 @@ export const getPredictionById = async (userId, predictionId) => {
 
     return {
         ...prediction,
+
         riskPercentage: Number(
             (prediction.probability * 100).toFixed(2)
         )
     };
 };
-

@@ -383,9 +383,257 @@ def show_dashboard() -> None:
     )
 
 
+
 def show_explainability() -> None:
+
     st.title("🧠 Explainable AI")
-    st.write("Understand how machine learning models arrive at their predictions.")
+    st.write(
+        "Understand how individual input features influence "
+        "the cardiovascular disease prediction."
+    )
+
+    token = st.session_state.token
+
+    # ----------------------------------
+    # FETCH PREDICTION HISTORY
+    # ----------------------------------
+
+    try:
+        response = get_prediction_history(
+            token,
+            page=1,
+            limit=50
+        )
+
+        payload = response.get("data", {})
+
+        if isinstance(payload, list):
+            records = payload
+        elif isinstance(payload, dict):
+            records = (
+                payload.get("predictions")
+                or payload.get("history")
+                or payload.get("items")
+                or []
+            )
+        else:
+            records = []
+
+    except APIError as error:
+        st.error(f"Unable to retrieve prediction history: {error}")
+        return
+
+    if not records:
+        st.info("You haven't generated any predictions yet.")
+        return
+
+    # ----------------------------------
+    # PREDICTION SELECTION
+    # ----------------------------------
+
+    st.subheader("Select a Prediction")
+
+    prediction_ids = [
+        record["id"]
+        for record in records
+        if record.get("id") is not None
+    ]
+
+    selected_id = st.selectbox(
+        "Choose prediction ID",
+        prediction_ids
+    )
+
+    if not st.button("Load Explanation", use_container_width=True):
+        st.info("Select a prediction and click Load Explanation.")
+        return
+
+    # ----------------------------------
+    # FETCH PREDICTION DETAILS
+    # ----------------------------------
+
+    try:
+        details_response = get_prediction_details(
+            selected_id,
+            token
+        )
+
+        details = details_response.get(
+            "data",
+            details_response
+        )
+
+    except APIError as error:
+        st.error(f"Unable to retrieve prediction details: {error}")
+        return
+
+    # ----------------------------------
+    # DISPLAY PREDICTION SUMMARY
+    # ----------------------------------
+
+    st.divider()
+    st.subheader("Prediction Summary")
+
+    probability = details.get("probability", 0)
+    risk_percentage = details.get(
+        "riskPercentage",
+        float(probability) * 100
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Risk Percentage",
+        f"{float(risk_percentage):.2f}%"
+    )
+
+    col2.metric(
+        "Risk Classification",
+        details.get("riskLevel", "N/A")
+    )
+
+    col3.metric(
+        "Prediction ID",
+        details.get("id", "N/A")
+    )
+
+    # ----------------------------------
+    # EXTRACT EXPLANATIONS
+    # ----------------------------------
+
+    explanations = details.get("explanations", [])
+
+    shap_data = None
+    lime_data = None
+
+    for item in explanations:
+
+        method = str(item.get("method", "")).upper()
+
+        if method == "SHAP":
+            shap_data = item.get("explanationData", {})
+
+        elif method == "LIME":
+            lime_data = item.get("explanationData", {})
+
+    if not shap_data or not lime_data:
+        st.warning(
+            "SHAP or LIME explanation data is missing "
+            "for this prediction."
+        )
+        return
+
+    # ----------------------------------
+    # SHAP EXPLANATION
+    # ----------------------------------
+
+    st.divider()
+    st.subheader("1. SHAP — Feature Contributions")
+
+    st.write(
+        "SHAP estimates how each feature contributes to "
+        "the model's output for this prediction."
+    )
+
+    shap_results = shap_data.get("explanations", [])
+
+    if shap_results:
+
+        shap_df = pd.DataFrame(shap_results)
+
+        shap_df = shap_df.sort_values(
+            by="contribution",
+            key=lambda column: column.abs(),
+            ascending=False
+        )
+
+        st.caption(
+            "Positive values push the model output toward the "
+            "Disease class; negative values push it away."
+        )
+
+        st.bar_chart(
+            shap_df.head(10).set_index("feature")[
+                ["contribution"]
+            ]
+        )
+
+        st.markdown("#### SHAP Feature Details")
+
+        st.dataframe(
+            shap_df.rename(columns={
+                "feature": "Feature",
+                "value": "Input Value",
+                "contribution": "SHAP Contribution"
+            }),
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("No SHAP feature contributions available.")
+
+    # ----------------------------------
+    # LIME EXPLANATION
+    # ----------------------------------
+
+    st.divider()
+    st.subheader("2. LIME — Local Feature Explanation")
+
+    st.write(
+        "LIME approximates the model's behaviour around "
+        "this particular input to explain its prediction."
+    )
+
+    lime_results = lime_data.get("explanations", [])
+
+    if lime_results:
+
+        lime_df = pd.DataFrame(lime_results)
+
+        lime_df = lime_df.sort_values(
+            by="weight",
+            key=lambda column: column.abs(),
+            ascending=False
+        )
+
+        st.caption(
+            "Positive weights support the Disease class; "
+            "negative weights support the No Disease class."
+        )
+
+        st.bar_chart(
+            lime_df.head(10).set_index("feature")[["weight"]]
+        )
+
+        st.markdown("#### LIME Feature Details")
+
+        st.dataframe(
+            lime_df.rename(columns={
+                "feature": "Feature Condition",
+                "weight": "LIME Weight"
+            }),
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("No LIME feature weights available.")
+
+    # ----------------------------------
+    # IMPORTANT DISCLAIMER
+    # ----------------------------------
+
+    st.divider()
+
+    st.info(
+        "Interpretation note: SHAP and LIME describe model "
+        "behaviour, not causal relationships. These explanations "
+        "are intended for academic research and are not medical "
+        "diagnoses."
+    )
+
+
 
     c1, c2 = st.columns(2)
     with c1:
@@ -407,28 +655,251 @@ def show_explainability() -> None:
     )
 
 
+
+
 def show_model_comparison() -> None:
+
     st.title("📊 Model Performance Comparison")
+
     st.write(
-        "Compare the performance of the machine learning "
-        "algorithms used in this research."
+        "Evaluation of candidate machine learning classifiers "
+        "using stratified 5-fold cross-validation."
     )
 
-    st.markdown("### Planned evaluation metrics")
+    # --------------------------------------
+    # CROSS VALIDATION RESULTS
+    # --------------------------------------
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Accuracy", "Pending")
-    c2.metric("Precision", "Pending")
-    c3.metric("Recall", "Pending")
+    st.subheader("1. Cross-Validation Results")
 
-    c1, c2, _ = st.columns(3)
-    c1.metric("F1-Score", "Pending")
-    c2.metric("ROC-AUC", "Pending")
+    st.caption(
+        "10 classifiers evaluated using 5-fold stratified "
+        "cross-validation with StandardScaler and SMOTE-Tomek."
+    )
+
+    cv_data = {
+        "Model": [
+            "Logistic Regression",
+            "Extra Trees",
+            "Naive Bayes",
+            "SVM",
+            "KNN",
+            "Random Forest",
+            "Gradient Boosting",
+            "XGBoost",
+            "AdaBoost",
+            "Decision Tree"
+        ],
+        "Accuracy (%)": [
+            81.82, 80.97, 81.82, 81.80, 80.17,
+            80.56, 76.02, 76.02, 78.91, 72.32
+        ],
+        "Recall (%)": [
+            79.25, 80.08, 75.65, 77.39, 80.12,
+            76.52, 74.70, 74.70, 73.83, 72.02
+        ],
+        "F1-Score (%)": [
+            80.02, 79.31, 79.25, 79.37, 78.60,
+            78.35, 74.07, 74.09, 76.19, 70.43
+        ],
+        "ROC-AUC": [
+            0.8900, 0.8864, 0.8824, 0.8765, 0.8754,
+            0.8673, 0.8584, 0.8539, 0.8497, 0.7228
+        ]
+    }
+
+    cv_df = pd.DataFrame(cv_data)
+
+    st.dataframe(
+        cv_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.markdown("#### ROC-AUC Comparison")
+
+    roc_chart = cv_df.set_index("Model")[["ROC-AUC"]]
+    st.bar_chart(roc_chart)
 
     st.info(
-        "Actual performance results will be displayed "
-        "after model training and evaluation."
+        "Logistic Regression achieved the highest cross-validation "
+        "ROC-AUC of 0.8900. Extra Trees achieved 0.8864."
     )
+
+    # --------------------------------------
+    # FINAL MODEL
+    # --------------------------------------
+
+    st.divider()
+    st.subheader("2. Final Selected Prediction Model")
+
+    st.markdown("### Extra Trees Classifier")
+
+    st.write(
+        "The final prediction pipeline deployed in this project "
+        "uses an Extra Trees classifier."
+    )
+
+    model_details = {
+        "Component": [
+            "Preprocessing",
+            "Resampling",
+            "Classifier",
+            "Number of estimators",
+            "Random state",
+            "Decision threshold"
+        ],
+        "Configuration": [
+            "StandardScaler",
+            "SMOTE-Tomek",
+            "ExtraTreesClassifier",
+            "100",
+            "42",
+            "0.520"
+        ]
+    }
+
+    st.table(pd.DataFrame(model_details))
+
+    st.markdown("#### Final Pipeline Architecture")
+
+    st.code(
+        "Input Features\n"
+        "      ↓\n"
+        "StandardScaler\n"
+        "      ↓\n"
+        "SMOTE-Tomek\n"
+        "      ↓\n"
+        "ExtraTreesClassifier (100 estimators)\n"
+        "      ↓\n"
+        "Prediction Probability\n"
+        "      ↓\n"
+        "Decision Threshold (0.520)\n"
+        "      ↓\n"
+        "Final Classification",
+        language="text"
+    )
+
+    # --------------------------------------
+    # FINAL TEST PERFORMANCE
+    # --------------------------------------
+
+    st.divider()
+    st.subheader("3. Final Model Test Evaluation")
+
+    st.caption(
+        "Extra Trees test-set results reported in the notebook."
+    )
+
+    c1, c2 = st.columns(2)
+
+    c1.metric("Precision", "86.21%")
+    c2.metric("Recall", "89.29%")
+
+    st.caption(
+        "These are test-set metrics, not cross-validation averages. "
+        "The notebook reports these results at the default 0.50 "
+        "threshold and Youden cutoff of 0.520."
+    )
+
+    # --------------------------------------
+    # RESAMPLING COMPARISON
+    # --------------------------------------
+
+    with st.expander("View Resampling Strategy Comparison"):
+
+        resampling_df = pd.DataFrame({
+            "Strategy": [
+                "Baseline (No Resampling)",
+                "Standard SMOTE",
+                "SMOTE-Tomek"
+            ],
+            "Accuracy (%)": [80.17, 79.74, 80.97],
+            "Recall (%)": [77.39, 77.39, 80.08],
+            "ROC-AUC": [0.8822, 0.8812, 0.8864]
+        })
+
+        st.dataframe(
+            resampling_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    # --------------------------------------
+    # METHODOLOGY
+    # --------------------------------------
+
+    st.divider()
+    st.subheader("4. Evaluation Methodology")
+
+    st.markdown("""
+    - Stratified 5-fold cross-validation.
+    - StandardScaler for feature scaling.
+    - SMOTE-Tomek for class balancing.
+    - Accuracy, Recall, F1-score and ROC-AUC
+      used for classifier comparison.
+    - Final Extra Trees pipeline fitted on the
+      training dataset and evaluated on unseen test data.
+    """)
+
+    st.warning(
+        "CardioXAI is an academic research prototype. "
+        "Its predictions are not medical diagnoses."
+    )
+
+
+    # ----------------------------------
+    # THRESHOLD-SPECIFIC TEST RESULTS
+    # ----------------------------------
+
+    st.subheader("Extra Trees — Threshold-Specific Test Results")
+
+    st.caption(
+        "These are test-set results, not cross-validation averages. "
+        "The notebook reports the same precision and recall at both "
+        "the default 0.50 threshold and the Youden cutoff of 0.520."
+    )
+
+    result_col1, result_col2 = st.columns(2)
+
+    result_col1.metric("Test Precision", "86.21%")
+    result_col2.metric("Test Recall", "89.29%")
+
+    test_results = pd.DataFrame({
+        "Metric": ["Precision", "Recall"],
+        "Score (%)": [86.21, 89.29],
+    })
+
+    st.bar_chart(
+        test_results.set_index("Metric"),
+        y="Score (%)",
+        y_label="Percentage (%)",
+    )
+
+    st.dataframe(
+        pd.DataFrame({
+            "Threshold": ["0.50 (Default)", "0.520 (Youden cutoff)"],
+            "Precision": ["86.21%", "86.21%"],
+            "Recall": ["89.29%", "89.29%"],
+        }),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    st.caption(
+        "The notebook's test-set ROC curves cover Logistic Regression, "
+        "SVM, Random Forest, and Extra Trees. Numerical ROC-AUC values "
+        "from those curves are not available here."
+    )
+
+    st.divider()
+
+    st.info(
+        "Research note: Model performance metrics describe behaviour "
+        "on the evaluated dataset. They do not establish clinical "
+        "diagnostic accuracy or replace medical evaluation."
+    )
+
 
 
 
@@ -530,7 +1001,6 @@ def show_prediction_history():
             page=1,
             limit=50
         )
-
 
 
         payload = response.get("data", {})
