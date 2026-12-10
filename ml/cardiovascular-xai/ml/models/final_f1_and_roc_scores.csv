@@ -1,0 +1,2 @@
+Model,Test ROC-AUC,Test F1-Score (Default 0.50),Test F1-Score (Calibrated Threshold),Calibrated Threshold Cutoff
+Extra Trees (Final Pipeline),0.9361,87.72,87.72,0.52

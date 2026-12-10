@@ -1,0 +1,201 @@
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import joblib
+import pandas as pd
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+
+# -----------------------------------------
+# MODEL CONFIGURATION
+# -----------------------------------------
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = (
+    BASE_DIR / "ml" / "models" / "heart_model.pkl"
+)
+
+MODEL_VERSION = "heart-model-v1"
+
+
+# -----------------------------------------
+# LOAD MODEL ONCE AT STARTUP
+# -----------------------------------------
+
+model_bundle = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global model_bundle
+
+    if not MODEL_PATH.exists():
+        raise RuntimeError(f"Model file not found: {MODEL_PATH}")
+
+    bundle = joblib.load(MODEL_PATH)
+
+    required_keys = {
+        "pipeline",
+        "calibrated_threshold",
+        "feature_names"
+    }
+
+    if not required_keys.issubset(bundle.keys()):
+        raise RuntimeError("Invalid model bundle structure")
+
+    features = bundle["feature_names"]
+
+    if len(features) != 16:
+        raise RuntimeError("Expected exactly 16 model features")
+
+    model_bundle = {
+        "pipeline": bundle["pipeline"],
+        "threshold": float(bundle["calibrated_threshold"]),
+        "features": list(features)
+    }
+
+    print("ML model loaded successfully")
+
+    yield
+
+    model_bundle.clear()
+
+
+app = FastAPI(
+    title="Cardiovascular Prediction API",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+
+# -----------------------------------------
+# REQUEST VALIDATION
+# -----------------------------------------
+
+class PredictionRequest(BaseModel):
+
+    age: int = Field(ge=1, le=120)
+
+    sex: int = Field(ge=0, le=1)
+
+    cp: int = Field(ge=1, le=4)
+
+    trestbps: int = Field(ge=50, le=250)
+
+    chol: int = Field(ge=50, le=600)
+
+    fbs: int = Field(ge=0, le=1)
+
+    restecg: int = Field(ge=0, le=2)
+
+    thalach: int = Field(ge=50, le=250)
+
+    exang: int = Field(ge=0, le=1)
+
+    oldpeak: float = Field(ge=0, le=10)
+
+    slope: int = Field(ge=1, le=3)
+
+    ca: int = Field(ge=0, le=3)
+
+    thal: int = Field(ge=3, le=7)
+
+
+# -----------------------------------------
+# HEALTH CHECK
+# -----------------------------------------
+
+@app.get("/health")
+def health_check():
+
+    return {
+        "success": True,
+        "message": "ML service is running",
+        "modelLoaded": bool(model_bundle)
+    }
+
+
+# -----------------------------------------
+# PREDICTION ENDPOINT
+# -----------------------------------------
+
+@app.post("/predict")
+def predict(request: PredictionRequest):
+
+    if not model_bundle:
+        raise HTTPException(
+            status_code=503,
+            detail="ML model is not available"
+        )
+
+    try:
+
+        data = request.model_dump()
+
+        # Derived features
+        rate_pressure_product = (
+            data["trestbps"] * data["thalach"]
+        )
+
+        age_chol_ratio = (
+            data["chol"] / (data["age"] + 1)
+        )
+
+        ischemic_index = (
+            data["oldpeak"] * data["exang"]
+        )
+
+        # Prepare all 16 features
+        input_data = pd.DataFrame([{
+            **data,
+            "ca": float(data["ca"]),
+            "thal": float(data["thal"]),
+            "rate_pressure_product": rate_pressure_product,
+            "age_chol_ratio": age_chol_ratio,
+            "ischemic_index": ischemic_index
+        }])
+
+        # Preserve the exact trained feature order
+        input_data = input_data[
+            model_bundle["features"]
+        ]
+
+        pipeline = model_bundle["pipeline"]
+
+        probability = float(
+            pipeline.predict_proba(input_data)[0][1]
+        )
+
+        threshold = model_bundle["threshold"]
+
+        prediction = int(probability >= threshold)
+
+        return {
+            "success": True,
+            "data": {
+                "probability": probability,
+                "riskPercentage": round(probability * 100, 2),
+                "threshold": threshold,
+                "prediction": prediction,
+                "riskLevel": (
+                    "HIGH" if prediction == 1 else "LOW"
+                ),
+                "modelVersion": MODEL_VERSION
+            }
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+
+        print(f"Prediction error: {error}")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Prediction could not be generated"
+        )

@@ -1,5 +1,6 @@
 
 import prisma from "../../database/prisma.js";
+import bcrypt from "bcrypt";
 
 // Get currently authenticated user's profile
 export const getUserProfile = async (userId) => {
@@ -163,3 +164,59 @@ export const deleteUserAccount = async (userId) => {
         throw error;
     }
 };
+
+//change user password
+export const changeUserPassword = async (
+    userId,
+    currentPassword,
+    newPassword
+) => {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            id: true,
+            passwordHash: true
+        }
+    });
+
+    if (!user) {
+        const error = new Error("User not found");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // Verify current password
+    const isPasswordValid = await bcrypt.compare(
+        currentPassword,
+        user.passwordHash
+    );
+
+    if (!isPasswordValid) {
+        const error = new Error("Current password is incorrect");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (currentPassword === newPassword) {
+        const error = new Error(
+            "New password must be different from current password"
+        );
+        error.statusCode = 400;
+        throw error;
+    }
+
+    // Hash new password
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+        where: { id: userId },
+        data: {
+            passwordHash: newPasswordHash
+        }
+    });
+
+    return {
+        message: "Password changed successfully"
+    };
+};
+

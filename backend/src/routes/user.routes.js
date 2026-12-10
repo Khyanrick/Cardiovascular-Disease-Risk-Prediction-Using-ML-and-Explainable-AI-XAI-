@@ -8,7 +8,8 @@ import {
     updateProfile,
     getAllUsers,
     getUserById,
-    deleteOwnAccount
+    deleteOwnAccount,
+    changePassword
 } from "../modules/users/user.controller.js";
 
 const userRouter = express.Router();
@@ -31,6 +32,13 @@ userRouter.get(
     authenticate,
     authorize("ADMIN"),
     getUserById
+);
+
+//change password
+userRouter.patch(
+    "/profile/password",
+    authenticate,
+    changePassword
 );
 
 export default userRouter;

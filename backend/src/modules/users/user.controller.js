@@ -91,3 +91,35 @@ export const deleteOwnAccount = async (req, res, next) => {
         next(error);
     }
 };
+
+
+export const changePassword = async (req, res, next) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+
+        if (
+            typeof currentPassword !== "string" ||
+            typeof newPassword !== "string" ||
+            !currentPassword ||
+            newPassword.length < 8
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Provide your current password and a new password of at least 8 characters"
+            });
+        }
+
+        const result = await userService.changeUserPassword(
+            req.user.id,
+            currentPassword,
+            newPassword
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: result.message
+        });
+    } catch (error) {
+        next(error);
+    }
+};
