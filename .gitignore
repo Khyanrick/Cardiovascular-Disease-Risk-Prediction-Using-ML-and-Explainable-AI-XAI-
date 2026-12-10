@@ -14,7 +14,7 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
-# Build output
+# Build and test output
 dist/
 build/
 coverage/
@@ -22,11 +22,10 @@ coverage/
 # ==========================================
 # PRISMA
 # ==========================================
-# Local database files
 *.db
 *.db-journal
 
-# Keep Prisma schema and migrations tracked!
+# Keep schema and migrations tracked
 # prisma/schema.prisma
 # prisma/migrations/
 
@@ -41,24 +40,58 @@ __pycache__/
 venv/
 .venv/
 env/
+ENV/
+virtualenv/
+
+# Python packaging
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
 
 # Python tooling
 .pytest_cache/
+.tox/
+.nox/
 .mypy_cache/
+.dmypy.json
+.pyre/
+.pytype/
 .ruff_cache/
+.pyright/
+.coverage
+.coverage.*
+htmlcov/
+
+# Python IDE files
+.spyderproject/
+.spyproject/
+.ropeproject/
+.pydevproject/
+
+# ==========================================
+# JUPYTER
+# ==========================================
 .ipynb_checkpoints/
+jupyter_runtime/
 
 # ==========================================
 # MACHINE LEARNING
 # ==========================================
-# Temporary training outputs
-runs/
 wandb/
 mlruns/
+runs/
 lightning_logs/
+tensorboard/
+checkpoints/
+
+# Temporary model training outputs
+*.ckpt
+*.pth
+*.pt
 
 # ==========================================
-# VS CODE
+# VS CODE & OTHER IDEs
 # ==========================================
 .vscode/*
 !.vscode/extensions.json
@@ -68,10 +101,6 @@ lightning_logs/
 
 .history/
 *.code-workspace
-
-# ==========================================
-# OTHER IDEs
-# ==========================================
 .idea/
 
 # ==========================================
@@ -81,120 +110,14 @@ lightning_logs/
 logs/
 tmp/
 temp/
-
-# ==========================================
-# OPERATING SYSTEM FILES
-# ==========================================
-.DS_Store
-Thumbs.db
-Desktop.ini
-
-# ==========================================
-# GENERATED FILES
-# ==========================================
 *.swp
 *.swo
 *.bak
 *.tmp
 
-
 # ==========================================
-# PYTHON CACHE FILES
+# OPERATING SYSTEM
 # ==========================================
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Compiled extensions
-*.so
-
-# ==========================================
-# PYTHON VIRTUAL ENVIRONMENTS
-# ==========================================
-venv/
-.venv/
-env/
-ENV/
-virtualenv/
-.python-version
-
-# ==========================================
-# PYTHON PACKAGING
-# ==========================================
-build/
-dist/
-*.egg-info/
-.eggs/
-wheels/
-pip-wheel-metadata/
-share/python-wheels/
-
-# ==========================================
-# JUPYTER NOTEBOOKS
-# ==========================================
-.ipynb_checkpoints/
-*/.ipynb_checkpoints/
-jupyter_runtime/
-
-# ==========================================
-# TESTING & COVERAGE
-# ==========================================
-.pytest_cache/
-.tox/
-.nox/
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
-nosetests.xml
-test-results/
-
-# ==========================================
-# PYTHON TYPE CHECKING & LINTING
-# ==========================================
-.mypy_cache/
-.dmypy.json
-.pyre/
-.pytype/
-.ruff_cache/
-.pyright/
-
-# ==========================================
-# PYTHON IDE FILES
-# ==========================================
-.spyderproject/
-.spyproject/
-.ropeproject/
-.pydevproject
-
-# ==========================================
-# PYTHON LOGS & TEMPORARY FILES
-# ==========================================
-*.py[cod]
-*.log
-*.temp
-*.tmp
-*.bak
-
-# ==========================================
-# MACHINE LEARNING EXPERIMENT OUTPUTS
-# ==========================================
-wandb/
-mlruns/
-runs/
-lightning_logs/
-tensorboard/
-checkpoints/
-
-# ==========================================
-# MODEL TRAINING TEMPORARY FILES
-# ==========================================
-*.ckpt
-*.pth
-*.pt
-
-# ==========================================
-# PYTHON DISTRIBUTION / TOOL CONFIG
-# ==========================================
-pip-log.txt
-poetry.toml
+.DS_Store
+Thumbs.db
+Desktop.ini
