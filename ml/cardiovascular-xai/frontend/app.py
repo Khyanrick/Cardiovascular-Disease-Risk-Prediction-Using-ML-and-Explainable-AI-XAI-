@@ -1,6 +1,15 @@
 import streamlit as st
 import pandas as pd 
 from prediction import show_prediction 
+from pathlib import Path
+
+from api_client import (
+    APIError,
+    login as api_login,
+    register as api_register,
+    get_prediction_history,
+    get_prediction_details
+)
 
 # ----------------------------------
 # PAGE CONFIGURATION (must be the first Streamlit call)
@@ -12,6 +21,19 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# ----------------------------------
+# SESSION STATE
+# ----------------------------------
+
+if "token" not in st.session_state:
+    st.session_state.token = None
+
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+if "auth_mode" not in st.session_state:
+    st.session_state.auth_mode = "Login"
 
 # ----------------------------------
 # CUSTOM DARK CLINICAL DESIGN
@@ -152,6 +174,118 @@ def info_card(heading: str, text: str) -> None:
     )
 
 
+
+# ----------------------------------
+# AUTHENTICATION
+# ----------------------------------
+
+def show_auth_page():
+
+    st.title("💙 CardioXAI")
+    st.subheader("Welcome")
+
+    st.write("Sign in to access the cardiovascular research platform.")
+
+    mode = st.radio(
+        "Choose an option",
+        ["Login", "Register"],
+        horizontal=True,
+        key="auth_mode"
+    )
+
+    if mode == "Login":
+
+        with st.form("login_form"):
+
+            email = st.text_input("Email")
+            password = st.text_input(
+                "Password",
+                type="password"
+            )
+
+            submitted = st.form_submit_button(
+                "Login",
+                use_container_width=True
+            )
+
+            if submitted:
+
+                if not email.strip() or not password:
+                    st.warning("Please enter your email and password.")
+
+                else:
+                    try:
+                        response = api_login(
+                            email.strip(),
+                            password
+                        )
+
+                        # Extract the actual backend response
+                        data = response["data"]
+
+                        st.session_state.token = data["token"]
+                        st.session_state.user = data["user"]
+
+                        st.success("Login successful!")
+                        st.rerun()
+
+                    except APIError as error:
+                        st.error(str(error))
+
+                    except (KeyError, TypeError):
+                        st.error("Unexpected response from the backend.")
+
+    else:
+
+        with st.form("register_form"):
+
+            name = st.text_input("Full Name")
+            email = st.text_input("Email")
+            password = st.text_input(
+                "Password",
+                type="password"
+            )
+
+            confirm_password = st.text_input(
+                "Confirm Password",
+                type="password"
+            )
+
+            submitted = st.form_submit_button(
+                "Create Account",
+                use_container_width=True
+            )
+
+            if submitted:
+
+                if not name.strip() or not email.strip() or not password:
+                    st.warning("Please fill in all fields.")
+
+                elif password != confirm_password:
+                    st.error("Passwords do not match.")
+
+                else:
+                    try:
+                        api_register(
+                            name.strip(),
+                            email.strip(),
+                            password
+                        )
+
+                        st.success(
+                        "Registration successful! Please select Login above."
+                    )
+
+                    except APIError as error:
+                        st.error(str(error))
+
+
+# Require authentication before showing application pages
+if not st.session_state.token:
+    show_auth_page()
+    st.stop()
+
+
 # ----------------------------------
 # SIDEBAR NAVIGATION
 # ----------------------------------
@@ -159,6 +293,7 @@ def info_card(heading: str, text: str) -> None:
 PAGES = [
     "🏠 Dashboard",
     "🫀 Prediction",
+    "📜 Prediction History",
     "🧠 Explainability",
     "📊 Model Comparison",
     "📁 About Dataset",
@@ -296,68 +431,243 @@ def show_model_comparison() -> None:
     )
 
 
-def show_dataset() -> None:
-    st.title("📁 About the Dataset")
 
-    df = pd.read_csv(r"C:\Users\rivle\OneDrive\Desktop\cardiovascular-xai\ml\data\heart_cleaned.csv")
+def show_dataset():
 
-    st.write("Dataset Overview")
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Records", df.shape[0])
-    c2.metric("Total Columns", df.shape[1])
-    c3.metric("Missing Values", int(df.isnull().sum().sum()))
-
-    st.divider()
-
-    st.subheader("Dataset Preview")
-    st.dataframe(df, use_container_width=True)
-
-    st.divider()
-
-    st.subheader("Feature Information")
-    st.write(list(df.columns))
-
-    st.divider()
-
-    st.subheader("Statistical Summary")
-    st.dataframe(df.describe(), use_container_width=True)
-
-    st.divider()
-
-    st.subheader("Target Distribution")
-    st.bar_chart(df["target"].value_counts())
-
-    st.markdown("### Dataset information")
-    st.write("**Dataset name:** To be confirmed")
-    st.write("**Number of records:** To be confirmed")
-    st.write("**Number of features:** To be confirmed")
-    st.write("**Target variable:** To be confirmed")
-
-    st.divider()
-    st.subheader("Data preprocessing")
+    st.title("Dataset Overview")
     st.write(
-        "This section will explain the data cleaning, "
-        "missing-value handling, encoding and scaling "
-        "methods used in the project."
+        "Explore the cardiovascular dataset used in the "
+        "machine learning pipeline."
     )
 
-    st.info(
-        "Dataset details will be updated after the group "
-        "finalizes the dataset."
-    )
+    # Resolve dataset path relative to the project root
+    project_root = Path(__file__).resolve().parent.parent
+    dataset_path = project_root / "ml" / "data" / "heart_cleaned.csv"
+
+    # Check whether the dataset exists
+    if not dataset_path.exists():
+        st.error("Dataset file not found.")
+        st.code(str(dataset_path))
+        st.info("Check the dataset location in your project.")
+        return
+
+    try:
+        df = pd.read_csv(dataset_path)
+
+        # Dataset summary
+        st.subheader("Dataset Summary")
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric("Total Records", df.shape[0])
+
+        with col2:
+            st.metric("Total Features", df.shape[1])
+
+        with col3:
+            st.metric(
+                "Missing Values",
+                int(df.isnull().sum().sum())
+            )
+
+        # Dataset preview
+        st.subheader("Dataset Preview")
+        st.dataframe(df.head(20), use_container_width=True)
+
+        # Statistical information
+        st.subheader("Statistical Description")
+        st.dataframe(
+            df.describe().T,
+            use_container_width=True
+        )
+
+        # Missing value analysis
+        st.subheader("Missing Value Analysis")
+
+        missing = df.isnull().sum()
+        missing = missing[missing > 0]
+
+        if missing.empty:
+            st.success("No missing values found.")
+        else:
+            st.dataframe(
+                missing.rename("Missing Count"),
+                use_container_width=True
+            )
+
+        # Feature selection and distribution
+        st.subheader("Feature Distribution")
+
+        selected_column = st.selectbox(
+            "Select a feature",
+            df.select_dtypes(include="number").columns
+        )
+
+        st.bar_chart(df[selected_column].value_counts().sort_index())
+
+    except Exception as error:
+        st.error(f"Unable to load dataset: {error}")
 
 
-ROUTES = {
-    "🏠 Dashboard": show_dashboard,
-    "🫀 Prediction": show_prediction,
-    "🧠 Explainability": show_explainability,
-    "📊 Model Comparison": show_model_comparison,
-    "📁 About Dataset": show_dataset,
-}
+# ----------------------------------
+# PREDICTION HISTORY
+# ----------------------------------
 
-ROUTES[page]()
+def show_prediction_history():
+
+    st.title("📜 Prediction History")
+    st.write("View your previously submitted cardiovascular risk predictions.")
+
+    token = st.session_state.token
+
+    if st.button("🔄 Refresh History"):
+        st.rerun()
+
+    try:
+        response = get_prediction_history(
+            token,
+            page=1,
+            limit=50
+        )
+
+
+
+        payload = response.get("data", {})
+
+        # Handle different possible response structures
+        if isinstance(payload, list):
+            records = payload
+
+        elif isinstance(payload, dict):
+            records = (
+                payload.get("predictions")
+                or payload.get("history")
+                or payload.get("items")
+                or payload.get("records")
+                or []
+            )
+
+            if not records and "id" in payload:
+                records = [payload]
+
+        else:
+            records = []
+
+        if not records:
+            st.info("No prediction history found.")
+            return
+
+        st.subheader("Your Predictions")
+
+        # Prepare records for display
+        display_records = []
+
+        for record in records:
+
+            probability = record.get("probability")
+
+            risk_percentage = record.get("riskPercentage")
+
+            if risk_percentage is None and probability is not None:
+                risk_percentage = float(probability) * 100
+
+            display_records.append({
+                "Prediction ID": record.get("id"),
+                "Risk Level": record.get("riskLevel", "N/A"),
+                "Risk (%)": (
+                    round(float(risk_percentage), 2)
+                    if risk_percentage is not None
+                    else None
+                ),
+                "Model Version": record.get("modelVersion", "N/A"),
+                "Created At": record.get("createdAt", "N/A")
+            })
+
+        df = pd.DataFrame(display_records)
+
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        # Summary metrics
+        st.subheader("History Summary")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.metric("Total Predictions Loaded", len(records))
+
+        with col2:
+            risk_count = sum(
+                1 for r in records
+                if str(r.get("riskLevel", "")).upper() == "HIGH"
+            )
+
+            st.metric("High-Risk Results", risk_count)
+
+        # Individual prediction details
+        st.divider()
+        st.subheader("View Prediction Details")
+
+        prediction_ids = [
+            r.get("id") for r in records
+            if r.get("id") is not None
+        ]
+
+        if prediction_ids:
+
+            selected_id = st.selectbox(
+                "Select a prediction",
+                prediction_ids
+            )
+
+            if st.button("View Details"):
+
+                try:
+                    details_response = get_prediction_details(
+                        selected_id,
+                        token
+                    )
+
+                    details = details_response.get(
+                        "data",
+                        details_response
+                    )
+
+                    st.json(details)
+
+                except APIError as error:
+                    st.error(str(error))
+
+    except APIError as error:
+        st.error(f"Unable to load prediction history: {error}")
+
+
+
+# ----------------------------------
+# PAGE ROUTING
+# ----------------------------------
+
+if page == "🏠 Dashboard":
+    show_dashboard()
+
+elif page == "🫀 Prediction":
+    show_prediction()
+
+elif page == "🧠 Explainability":
+    show_explainability()
+
+elif page == "📊 Model Comparison":
+    show_model_comparison()
+
+elif page == "📁 About Dataset":
+    show_dataset()
+
+elif page == "📜 Prediction History":
+    show_prediction_history()
 
 
 # ----------------------------------

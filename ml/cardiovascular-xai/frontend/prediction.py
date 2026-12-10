@@ -1,7 +1,8 @@
+
 import streamlit as st
 import pandas as pd
-import joblib
-from pathlib import Path
+
+from api_client import submit_prediction, APIError
 
 
 def show_prediction():
@@ -17,23 +18,6 @@ def show_prediction():
         "This tool provides an ML-based risk estimate and is not "
         "a medical diagnosis."
     )
-
-    # -------------------------------
-    # LOAD TRAINED MODEL
-    # -------------------------------
-
-    MODEL_PATH = (
-        Path(__file__).resolve().parent.parent
-        / "ml"
-        / "models"
-        / "heart_model.pkl"
-    )
-
-    bundle = joblib.load(MODEL_PATH)
-
-    pipeline = bundle["pipeline"]
-    threshold = bundle["calibrated_threshold"]
-    features = bundle["feature_names"]
 
     # -------------------------------
     # PERSONAL INFORMATION
@@ -226,7 +210,7 @@ def show_prediction():
     thal_value = thal_mapping[thal]
 
     # -------------------------------
-    # PREDICT
+    # PREDICTION THROUGH EXPRESS
     # -------------------------------
 
     st.divider()
@@ -236,89 +220,184 @@ def show_prediction():
         use_container_width=True
     ):
 
-        rate_pressure_product = trestbps * thalach
+        # Check authentication
+        token = st.session_state.get("token")
 
-        age_chol_ratio = chol / (age + 1)
+        if not token:
+            st.error("Your session has expired. Please log in again.")
+            return
 
-        ischemic_index = oldpeak * exang_value
+        # Prepare raw model input
+        input_data = {
+            "age": int(age),
+            "sex": int(sex_value),
+            "cp": int(cp_value),
+            "trestbps": int(trestbps),
+            "chol": int(chol),
+            "fbs": int(fbs_value),
+            "restecg": int(restecg_value),
+            "thalach": int(thalach),
+            "exang": int(exang_value),
+            "oldpeak": float(oldpeak),
+            "slope": int(slope_value),
+            "ca": int(ca),
+            "thal": int(thal_value)
+        }
 
-        input_data = pd.DataFrame([{
-            "age": age,
-            "sex": sex_value,
-            "cp": cp_value,
-            "trestbps": trestbps,
-            "chol": chol,
-            "fbs": fbs_value,
-            "restecg": restecg_value,
-            "thalach": thalach,
-            "exang": exang_value,
-            "oldpeak": oldpeak,
-            "slope": slope_value,
-            "ca": float(ca),
-            "thal": float(thal_value),
-            "rate_pressure_product": rate_pressure_product,
-            "age_chol_ratio": age_chol_ratio,
-            "ischemic_index": ischemic_index
-        }])
+        try:
 
-        input_data = input_data[features]
+            with st.spinner(
+                "Calculating and saving your prediction..."
+            ):
 
-        probability = pipeline.predict_proba(input_data)[0][1]
+                # Send request to Express
+                response = submit_prediction(
+                    input_data=input_data,
+                    token=token
+                )
 
-        prediction = int(probability >= threshold)
+            # -------------------------------
+            # VALIDATE RESPONSE
+            # -------------------------------
 
-        risk_percentage = probability * 100
+            if not isinstance(response, dict):
+                st.error("Invalid response received from backend.")
+                return
 
-        # -------------------------------
-        # RESULT
-        # -------------------------------
+            if not response.get("success"):
+                st.error(
+                    response.get(
+                        "message",
+                        "Prediction request failed."
+                    )
+                )
+                return
 
-        st.header("❤️ Your Cardiovascular Risk")
+            result = response.get("data")
 
-        col1, col2 = st.columns(2)
+            if not isinstance(result, dict):
+                st.error("Backend returned an unexpected result format.")
+                st.json(response)
+                return
 
-        with col1:
-            st.metric(
-                "Estimated Risk",
-                f"{risk_percentage:.1f}%"
+            # Support nested prediction responses
+            if isinstance(result.get("prediction"), dict):
+                result = result["prediction"]
+
+            # -------------------------------
+            # EXTRACT PREDICTION RESULTS
+            # -------------------------------
+
+            probability = result.get("probability")
+            risk_percentage = result.get("riskPercentage")
+
+            if risk_percentage is None and probability is not None:
+                risk_percentage = float(probability) * 100
+
+            risk_level = result.get("riskLevel", "UNKNOWN")
+
+            # -------------------------------
+            # DISPLAY RESULT
+            # -------------------------------
+
+            st.success("Prediction submitted successfully!")
+
+            st.header("❤️ Your Cardiovascular Risk")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+
+                if risk_percentage is not None:
+
+                    st.metric(
+                        "Estimated Risk",
+                        f"{float(risk_percentage):.1f}%"
+                    )
+
+                else:
+                    st.write("Risk percentage unavailable.")
+
+            with col2:
+
+                if risk_level == "HIGH":
+                    st.error("Higher Predicted Risk")
+
+                elif risk_level == "LOW":
+                    st.success("Lower Predicted Risk")
+
+                else:
+                    st.info(f"Risk Level: {risk_level}")
+
+            # -------------------------------
+            # ASSESSMENT SUMMARY
+            # -------------------------------
+
+            st.subheader("📊 Assessment Summary")
+
+            summary = pd.DataFrame({
+                "Parameter": [
+                    "Age",
+                    "Sex",
+                    "Resting Blood Pressure",
+                    "Cholesterol",
+                    "Maximum Heart Rate",
+                    "Chest Pain",
+                    "Exercise-Induced Angina"
+                ],
+                "Value": [
+                    age,
+                    sex,
+                    f"{trestbps} mmHg",
+                    f"{chol} mg/dL",
+                    thalach,
+                    cp,
+                    exang
+                ]
+            })
+
+            st.dataframe(
+                summary,
+                use_container_width=True,
+                hide_index=True
             )
 
-        with col2:
-            if prediction == 1:
-                st.error("Higher Predicted Risk")
+            # -------------------------------
+            # PREDICTION ID
+            # -------------------------------
+
+            prediction_id = result.get("id")
+
+            if prediction_id is not None:
+
+                st.info(
+                    f"Prediction ID: {prediction_id}"
+                )
+
             else:
-                st.success("Lower Predicted Risk")
 
-        st.subheader("📊 Assessment Summary")
+                st.warning(
+                    "Prediction response did not contain a prediction ID. "
+                    "Check the backend response and database."
+                )
 
-        summary = pd.DataFrame({
-            "Parameter": [
-                "Age",
-                "Sex",
-                "Resting Blood Pressure",
-                "Cholesterol",
-                "Maximum Heart Rate",
-                "Chest Pain",
-                "Exercise-Induced Angina"
-            ],
-            "Value": [
-                age,
-                sex,
-                f"{trestbps} mmHg",
-                f"{chol} mg/dL",
-                thalach,
-                cp,
-                exang
-            ]
-        })
+            # -------------------------------
+            # DISCLAIMER
+            # -------------------------------
 
-        st.dataframe(
-            summary,
-            use_container_width=True,
-            hide_index=True
-        )
+            st.warning(
+                "This result is an ML-based risk estimate and is not "
+                "a medical diagnosis."
+            )
 
-        st.warning(
-            "This result is an ML-based risk estimate and is not "
-            "a medical diagnosis."
-        )
+        # -------------------------------
+        # ERROR HANDLING
+        # -------------------------------
+
+        except APIError as error:
+
+            st.error(f"Backend API error: {error}")
+
+        except Exception as error:
+
+            st.error(f"Unexpected error: {error}")
