@@ -1,403 +1,208 @@
-
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
-from api_client import submit_prediction, APIError
+from api_client import APIError, submit_prediction
 
 
-def show_prediction():
-
-    st.title("🫀 Cardiovascular Risk Assessment")
-
+def show_prediction() -> None:
+    st.title("🫀 Cardiovascular Risk Prediction")
     st.write(
-        "Answer the questions below to estimate your cardiovascular "
-        "disease risk using our machine learning model."
+        "Enter the 13 input features required by the trained model. "
+        "The request is sent through the authenticated Express backend."
     )
 
     st.info(
-        "This tool provides an ML-based risk estimate and is not "
-        "a medical diagnosis."
+        "Research use only: this model output is not a medical diagnosis, "
+        "does not determine an individual's actual clinical risk, and must "
+        "not be used to make healthcare decisions."
     )
 
-    # -------------------------------
-    # PERSONAL INFORMATION
-    # -------------------------------
+    with st.form("cardiovascular_prediction_form"):
+        st.subheader("1. Demographic information")
+        col1, col2 = st.columns(2)
+        with col1:
+            age = st.number_input("Age (years)", min_value=1, max_value=120, value=40)
+        with col2:
+            sex = st.selectbox("Sex encoding", ["Female", "Male"])
 
-    st.header("👤 Personal Information")
+        st.divider()
+        st.subheader("2. Chest pain and cardiac measurements")
+        cp = st.selectbox(
+            "Chest pain category",
+            ["Typical angina", "Atypical angina", "Non-anginal pain", "No chest pain"],
+            help="Category labels are mapped to the integer encoding expected by the trained model.",
+        )
+        col1, col2 = st.columns(2)
+        with col1:
+            trestbps = st.number_input(
+                "Resting blood pressure (mmHg)", min_value=50, max_value=250, value=120
+            )
+        with col2:
+            chol = st.number_input(
+                "Serum cholesterol (mg/dL)", min_value=50, max_value=600, value=200
+            )
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-        age = st.number_input(
-            "Age",
-            min_value=1,
-            max_value=120,
-            value=40
+        fbs = st.selectbox(
+            "Fasting blood sugar greater than 120 mg/dL?",
+            ["No", "Yes"],
+        )
+        restecg = st.selectbox(
+            "Resting ECG category",
+            ["Normal", "ST-T wave abnormality", "Left ventricular hypertrophy"],
         )
 
-    with col2:
-        sex = st.selectbox(
-            "Sex",
-            ["Female", "Male"]
+        col1, col2 = st.columns(2)
+        with col1:
+            thalach = st.number_input(
+                "Maximum heart rate achieved (bpm)",
+                min_value=50, max_value=250, value=150,
+            )
+        with col2:
+            exang = st.selectbox("Exercise-induced angina?", ["No", "Yes"])
+
+        st.divider()
+        st.subheader("3. Additional exercise and imaging features")
+        col1, col2 = st.columns(2)
+        with col1:
+            oldpeak = st.number_input(
+                "Oldpeak (ST depression)",
+                min_value=0.0, max_value=10.0, value=1.0, step=0.1,
+                help="ST depression value recorded during exercise testing.",
+            )
+        with col2:
+            slope = st.selectbox("ST-segment slope", ["Upsloping", "Flat", "Downsloping"])
+
+        col1, col2 = st.columns(2)
+        with col1:
+            ca = st.selectbox(
+                "Number of major vessels (ca)",
+                [0, 1, 2, 3],
+                help="Number of major vessels represented in the source dataset.",
+            )
+        with col2:
+            thal = st.selectbox(
+                "Thal category",
+                ["Normal", "Fixed defect", "Reversible defect"],
+                help="Categorical value encoded to match the trained model's input format.",
+            )
+
+        submitted = st.form_submit_button(
+            "Calculate prediction",
+            type="primary",
+            use_container_width=True,
         )
 
-    sex_value = 0 if sex == "Female" else 1
+    if not submitted:
+        return
 
-    # -------------------------------
-    # CHEST PAIN
-    # -------------------------------
+    token = st.session_state.get("token")
+    if not token:
+        st.error("Your session is missing or expired. Please sign in again.")
+        return
 
-    st.header("🫀 Chest & Heart Information")
-
-    cp = st.selectbox(
-        "What type of chest pain do you experience?",
-        [
-            "Typical angina",
-            "Atypical angina",
-            "Non-anginal pain",
-            "No chest pain"
-        ]
-    )
-
-    cp_mapping = {
-        "Typical angina": 1,
-        "Atypical angina": 2,
-        "Non-anginal pain": 3,
-        "No chest pain": 4
+    # Preserve the categorical encodings used by the current model pipeline.
+    input_data = {
+        "age": int(age),
+        "sex": 0 if sex == "Female" else 1,
+        "cp": {
+            "Typical angina": 1,
+            "Atypical angina": 2,
+            "Non-anginal pain": 3,
+            "No chest pain": 4,
+        }[cp],
+        "trestbps": int(trestbps),
+        "chol": int(chol),
+        "fbs": 0 if fbs == "No" else 1,
+        "restecg": {
+            "Normal": 0,
+            "ST-T wave abnormality": 1,
+            "Left ventricular hypertrophy": 2,
+        }[restecg],
+        "thalach": int(thalach),
+        "exang": 0 if exang == "No" else 1,
+        "oldpeak": float(oldpeak),
+        "slope": {"Upsloping": 1, "Flat": 2, "Downsloping": 3}[slope],
+        "ca": int(ca),
+        "thal": {"Normal": 3, "Fixed defect": 6, "Reversible defect": 7}[thal],
     }
 
-    cp_value = cp_mapping[cp]
+    try:
+        with st.spinner("Running the model and saving the result..."):
+            response = submit_prediction(input_data=input_data, token=token)
 
-    # -------------------------------
-    # BLOOD PRESSURE & CHOLESTEROL
-    # -------------------------------
-
-    st.header("🩸 Blood Pressure & Cholesterol")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        trestbps = st.number_input(
-            "Resting Blood Pressure (mmHg)",
-            min_value=50,
-            max_value=250,
-            value=120
-        )
-
-    with col2:
-        chol = st.number_input(
-            "Cholesterol (mg/dL)",
-            min_value=50,
-            max_value=600,
-            value=200
-        )
-
-    # -------------------------------
-    # FASTING BLOOD SUGAR
-    # -------------------------------
-
-    fbs = st.selectbox(
-        "Is your fasting blood sugar greater than 120 mg/dL?",
-        ["No", "Yes"]
-    )
-
-    fbs_value = 0 if fbs == "No" else 1
-
-    # -------------------------------
-    # RESTING ECG
-    # -------------------------------
-
-    restecg = st.selectbox(
-        "Resting ECG result",
-        [
-            "Normal",
-            "ST-T wave abnormality",
-            "Left ventricular hypertrophy"
-        ]
-    )
-
-    restecg_mapping = {
-        "Normal": 0,
-        "ST-T wave abnormality": 1,
-        "Left ventricular hypertrophy": 2
-    }
-
-    restecg_value = restecg_mapping[restecg]
-
-    # -------------------------------
-    # MAXIMUM HEART RATE
-    # -------------------------------
-
-    thalach = st.number_input(
-        "Maximum Heart Rate Achieved",
-        min_value=50,
-        max_value=250,
-        value=150
-    )
-
-    # -------------------------------
-    # EXERCISE-INDUCED ANGINA
-    # -------------------------------
-
-    exang = st.selectbox(
-        "Do you experience chest pain during exercise?",
-        ["No", "Yes"]
-    )
-
-    exang_value = 0 if exang == "No" else 1
-
-    # -------------------------------
-    # ST DEPRESSION
-    # -------------------------------
-
-    oldpeak = st.number_input(
-        "ST Depression (Oldpeak)",
-        min_value=0.0,
-        max_value=10.0,
-        value=1.0,
-        step=0.1
-    )
-
-    # -------------------------------
-    # ST SLOPE
-    # -------------------------------
-
-    slope = st.selectbox(
-        "Slope of the ST segment",
-        [
-            "Upsloping",
-            "Flat",
-            "Downsloping"
-        ]
-    )
-
-    slope_mapping = {
-        "Upsloping": 1,
-        "Flat": 2,
-        "Downsloping": 3
-    }
-
-    slope_value = slope_mapping[slope]
-
-    # -------------------------------
-    # MAJOR VESSELS
-    # -------------------------------
-
-    ca = st.selectbox(
-        "Number of major vessels detected by fluoroscopy",
-        [0, 1, 2, 3]
-    )
-
-    # -------------------------------
-    # THALASSEMIA
-    # -------------------------------
-
-    thal = st.selectbox(
-        "Thalassemia result",
-        [
-            "Normal",
-            "Fixed defect",
-            "Reversible defect"
-        ]
-    )
-
-    thal_mapping = {
-        "Normal": 3,
-        "Fixed defect": 6,
-        "Reversible defect": 7
-    }
-
-    thal_value = thal_mapping[thal]
-
-    # -------------------------------
-    # PREDICTION THROUGH EXPRESS
-    # -------------------------------
-
-    st.divider()
-
-    if st.button(
-        "🔍 Calculate My Cardiovascular Risk",
-        use_container_width=True
-    ):
-
-        # Check authentication
-        token = st.session_state.get("token")
-
-        if not token:
-            st.error("Your session has expired. Please log in again.")
+        if not isinstance(response, dict):
+            st.error("The backend returned an invalid response.")
+            return
+        if response.get("success") is False:
+            st.error(response.get("message", "The prediction request was not successful."))
             return
 
-        # Prepare raw model input
-        input_data = {
-            "age": int(age),
-            "sex": int(sex_value),
-            "cp": int(cp_value),
-            "trestbps": int(trestbps),
-            "chol": int(chol),
-            "fbs": int(fbs_value),
-            "restecg": int(restecg_value),
-            "thalach": int(thalach),
-            "exang": int(exang_value),
-            "oldpeak": float(oldpeak),
-            "slope": int(slope_value),
-            "ca": int(ca),
-            "thal": int(thal_value)
-        }
+        result = response.get("data")
+        if not isinstance(result, dict):
+            st.error("The backend response did not contain prediction data.")
+            return
+        if isinstance(result.get("prediction"), dict):
+            result = result["prediction"]
 
-        try:
+        probability = result.get("probability")
+        risk_percentage = result.get("riskPercentage")
+        if risk_percentage is None and probability is not None:
+            risk_percentage = float(probability) * 100
 
-            with st.spinner(
-                "Calculating and saving your prediction..."
-            ):
+        risk_level = str(result.get("riskLevel", "UNAVAILABLE")).upper()
+        prediction_id = result.get("id")
 
-                # Send request to Express
-                response = submit_prediction(
-                    input_data=input_data,
-                    token=token
-                )
+        st.success("Prediction completed and submitted to the backend.")
+        st.divider()
+        st.subheader("Prediction result")
 
-            # -------------------------------
-            # VALIDATE RESPONSE
-            # -------------------------------
+        col1, col2, col3 = st.columns(3)
+        col1.metric(
+            "Model probability",
+            f"{float(risk_percentage):.2f}%" if risk_percentage is not None else "N/A",
+        )
+        col2.metric("Model output label", risk_level)
+        col3.metric("Prediction ID", str(prediction_id) if prediction_id is not None else "N/A")
 
-            if not isinstance(response, dict):
-                st.error("Invalid response received from backend.")
-                return
+        if risk_level == "HIGH":
+            st.warning("The model assigned the HIGH output label.")
+        elif risk_level == "LOW":
+            st.success("The model assigned the LOW output label.")
+        else:
+            st.info("The backend did not return a recognized output label.")
 
-            if not response.get("success"):
-                st.error(
-                    response.get(
-                        "message",
-                        "Prediction request failed."
-                    )
-                )
-                return
+        st.caption(
+            "The displayed probability is the model's estimated output for this input. "
+            "It is not a calibrated clinical risk estimate."
+        )
 
-            result = response.get("data")
+        st.subheader("Submitted input summary")
+        summary = pd.DataFrame({
+            "Parameter": [
+                "Age", "Sex", "Chest pain category", "Resting blood pressure",
+                "Cholesterol", "Fasting blood sugar > 120", "Resting ECG",
+                "Maximum heart rate", "Exercise-induced angina", "Oldpeak",
+                "ST slope", "Major vessels (ca)", "Thal category",
+            ],
+            "Value": [
+                age, sex, cp, f"{trestbps} mmHg", f"{chol} mg/dL", fbs,
+                restecg, thalach, exang, oldpeak, slope, ca, thal,
+            ],
+        })
+        st.dataframe(summary, use_container_width=True, hide_index=True)
 
-            if not isinstance(result, dict):
-                st.error("Backend returned an unexpected result format.")
-                st.json(response)
-                return
-
-            # Support nested prediction responses
-            if isinstance(result.get("prediction"), dict):
-                result = result["prediction"]
-
-            # -------------------------------
-            # EXTRACT PREDICTION RESULTS
-            # -------------------------------
-
-            probability = result.get("probability")
-            risk_percentage = result.get("riskPercentage")
-
-            if risk_percentage is None and probability is not None:
-                risk_percentage = float(probability) * 100
-
-            risk_level = result.get("riskLevel", "UNKNOWN")
-
-            # -------------------------------
-            # DISPLAY RESULT
-            # -------------------------------
-
-            st.success("Prediction submitted successfully!")
-
-            st.header("❤️ Your Cardiovascular Risk")
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-
-                if risk_percentage is not None:
-
-                    st.metric(
-                        "Estimated Risk",
-                        f"{float(risk_percentage):.1f}%"
-                    )
-
-                else:
-                    st.write("Risk percentage unavailable.")
-
-            with col2:
-
-                if risk_level == "HIGH":
-                    st.error("Higher Predicted Risk")
-
-                elif risk_level == "LOW":
-                    st.success("Lower Predicted Risk")
-
-                else:
-                    st.info(f"Risk Level: {risk_level}")
-
-            # -------------------------------
-            # ASSESSMENT SUMMARY
-            # -------------------------------
-
-            st.subheader("📊 Assessment Summary")
-
-            summary = pd.DataFrame({
-                "Parameter": [
-                    "Age",
-                    "Sex",
-                    "Resting Blood Pressure",
-                    "Cholesterol",
-                    "Maximum Heart Rate",
-                    "Chest Pain",
-                    "Exercise-Induced Angina"
-                ],
-                "Value": [
-                    age,
-                    sex,
-                    f"{trestbps} mmHg",
-                    f"{chol} mg/dL",
-                    thalach,
-                    cp,
-                    exang
-                ]
-            })
-
-            st.dataframe(
-                summary,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            # -------------------------------
-            # PREDICTION ID
-            # -------------------------------
-
-            prediction_id = result.get("id")
-
-            if prediction_id is not None:
-
-                st.info(
-                    f"Prediction ID: {prediction_id}"
-                )
-
-            else:
-
-                st.warning(
-                    "Prediction response did not contain a prediction ID. "
-                    "Check the backend response and database."
-                )
-
-            # -------------------------------
-            # DISCLAIMER
-            # -------------------------------
-
+        if prediction_id is None:
             st.warning(
-                "This result is an ML-based risk estimate and is not "
-                "a medical diagnosis."
+                "The response did not include a prediction ID. "
+                "Confirm the API response and database record."
             )
 
-        # -------------------------------
-        # ERROR HANDLING
-        # -------------------------------
+        st.info(
+            "This is an academic machine-learning demonstration. "
+            "Do not use this result to diagnose, rule out, or treat a condition."
+        )
 
-        except APIError as error:
-
-            st.error(f"Backend API error: {error}")
-
-        except Exception as error:
-
-            st.error(f"Unexpected error: {error}")
+    except APIError as error:
+        st.error(f"Prediction service error: {error}")
+    except (TypeError, ValueError, KeyError) as error:
+        st.error(f"The backend response could not be interpreted: {error}")
